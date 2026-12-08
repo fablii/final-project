@@ -334,55 +334,99 @@
   }
 
   // Load stations and submit searches through the backend.
-  function initializeSearch() {
-    const form = document.getElementById("search-form");
-    if (!form) return;
+function initializeSearch() {
+  const form = document.getElementById("search-form");
+  if (!form) return;
 
-    // Validate both the calendar date and the assignment's operating period.
-    // A native date input submits YYYY-MM-DD even when its visible order follows the browser locale.
-    function isValidTravelDate(value) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-      const parsed = new Date(value + "T00:00:00Z");
-      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value &&
-        value >= "2026-12-01" && value <= "2027-01-31";
-    }
+  const results = document.getElementById("schedule-list");
 
-    requestApiJson(STATIONS_URL, { method: "GET" }).then(function (stations) {
+  function isValidTravelDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+    const parsed = new Date(value + "T00:00:00Z");
+    return !Number.isNaN(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === value &&
+      value >= "2026-12-01" &&
+      value <= "2027-01-31";
+  }
+
+  requestApiJson(STATIONS_URL, { method: "GET" })
+    .then(function (stations) {
       renderStations(stations);
-    }).catch(function (error) {
+    })
+    .catch(function (error) {
       setMessage("search-message", "Unable to load stations. " + error.message, true);
     });
 
-    form.addEventListener("submit", async function (event) {
-      // Prevent default navigation so JavaScript handles form submission.
-      event.preventDefault();
-      const params = collectSearch();
-      if (!isValidTravelDate(params.get("date"))) {
-        setMessage("search-message", "Enter a valid date from 2026-12-01 through 2027-01-31 using YYYY-MM-DD.", true); return;
-      }
-      if (params.get("from_station_id") === params.get("to_station_id")) {
-        setMessage("search-message", "Departure and arrival stations must be different.", true); return;
-      }
-      const from = params.get("departure_time_from");
-      const to = params.get("departure_time_to");
-      if (from && to && from > to) {
-        setMessage("search-message", "The earliest departure time cannot be later than the latest departure time.", true); return;
+  form.addEventListener("input", function () {
+    // Clear results and ignore any response for the previous criteria.
+    ++searchRequestNumber;
+    emptyTable(results, 5, "Search to see trains for the updated criteria.");
+    setMessage("search-message", "");
+  });
+
+  form.addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    const requestNumber = ++searchRequestNumber;
+    emptyTable(results, 5, "No current search results.");
+
+    const params = collectSearch();
+
+    if (!isValidTravelDate(params.get("date"))) {
+      setMessage(
+        "search-message",
+        "Enter a valid date from 2026-12-01 through 2027-01-31 using YYYY-MM-DD.",
+        true
+      );
+      return;
+    }
+
+    if (params.get("from_station_id") === params.get("to_station_id")) {
+      setMessage("search-message", "Departure and arrival stations must be different.", true);
+      return;
+    }
+
+    const from = params.get("departure_time_from");
+    const to = params.get("departure_time_to");
+
+    if (from && to && from > to) {
+      setMessage(
+        "search-message",
+        "The earliest departure time cannot be later than the latest departure time.",
+        true
+      );
+      return;
+    }
+
+    emptyTable(results, 5, "Searching trains…");
+    setMessage("search-message", "Searching trains…");
+
+    try {
+      const schedules = await requestApiJson(
+        SCHEDULES_URL + "?" + params.toString(),
+        { method: "GET" }
+      );
+
+      if (requestNumber !== searchRequestNumber) return;
+
+      if (!Array.isArray(schedules)) {
+        throw new Error("The Schedules API response must be a list.");
       }
 
-      const requestNumber = ++searchRequestNumber;
-      setMessage("search-message", "Searching trains…");
-      try {
-        const schedules = await requestApiJson(SCHEDULES_URL + "?" + params.toString(), { method: "GET" });
-        if (requestNumber !== searchRequestNumber) return;
-        if (!Array.isArray(schedules)) throw new Error("The Schedules API response must be a list.");
-        renderSchedules(schedules, params);
-        setMessage("search-message", schedules.length ? "Search complete." : "No trains match this trip.");
-      } catch (error) {
-        if (requestNumber !== searchRequestNumber) return;
-        setMessage("search-message", "Unable to search trains. " + error.message, true);
-      }
-    });
-  }
+      renderSchedules(schedules, params);
+      setMessage(
+        "search-message",
+        schedules.length ? "Search complete." : "No trains match this trip."
+      );
+    } catch (error) {
+      if (requestNumber !== searchRequestNumber) return;
+
+      emptyTable(results, 5, "Search failed.");
+      setMessage("search-message", "Unable to search trains. " + error.message, true);
+    }
+  });
+}
 
   // Read train number, date, stations, and times from the booking-page URL.
   // query.get() reads a parameter; a missing parameter becomes an empty string and displays a placeholder.

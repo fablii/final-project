@@ -92,14 +92,14 @@ def bookings_collection():
 
 def list_bookings():
     params = required_query("user_id")
-    booking_id = request.args.get("booking_id", "").strip()
+    booking_id = request.args.get("booking_id")
     with get_connection() as conn:
         user = conn.execute(
             "SELECT 1 FROM users WHERE user_id = %s", (params["user_id"],)
         ).fetchone()
         if not user:
             raise ApiError(422, "INVALID_PARAMETER", "User does not exist")
-        if booking_id:
+        if booking_id is not None:
             ids = conn.execute(
                 "SELECT booking_id FROM bookings WHERE user_id = %s AND booking_id = %s",
                 (params["user_id"], booking_id),

@@ -27,10 +27,10 @@ def list_stations():
 def list_schedules():
     params = required_query("date", "from_station_id", "to_station_id")
     service_date = parse_date(params["date"])
-    earliest = request.args.get("departure_time_from", "").strip()
-    latest = request.args.get("departure_time_to", "").strip()
-    earliest_time = parse_time(earliest, "departure_time_from") if earliest else None
-    latest_time = parse_time(latest, "departure_time_to") if latest else None
+    earliest = request.args.get("departure_time_from")
+    latest = request.args.get("departure_time_to")
+    earliest_time = parse_time(earliest, "departure_time_from") if earliest is not None else None
+    latest_time = parse_time(latest, "departure_time_to") if latest is not None else None
     if earliest_time and latest_time and earliest_time > latest_time:
         raise ApiError(422, "INVALID_PARAMETER", "Departure time range is invalid")
 
