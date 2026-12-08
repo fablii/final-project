@@ -4,6 +4,7 @@ from flask import Flask
 from flask_cors import CORS
 
 from app.api import register_blueprints
+from app.api.common import ApiError, error_response
 from app.core import config
 
 
@@ -28,5 +29,9 @@ def create_app() -> Flask:
 
     # Register all API routes (e.g. /users)
     register_blueprints(app)
+
+    @app.errorhandler(ApiError)
+    def handle_api_error(error: ApiError):
+        return error_response(error)
 
     return app

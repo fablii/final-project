@@ -3,7 +3,7 @@
 # so the database is recreated with them
 
 services:
-  # Static frontend. API integration is intentionally left for students.
+  # Static frontend and Nginx API proxy.
   frontend:
     build: ./frontend
     depends_on:
@@ -17,19 +17,19 @@ services:
     image: postgres:17
     # Database name and login, taken from .env
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-mini_thsr}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
     # Expose the database on localhost:DB_PORT for local tools (e.g. psql, DBeaver)
     ports:
-      - "${DB_PORT}:5432"
+      - "${DB_PORT:-5432}:5432"
     # Store data in the named volume pgdata, so it survives `docker compose down`;
     # only `docker compose down -v` deletes it
     volumes:
       - pgdata:/var/lib/postgresql/data
     # Report healthy once the database accepts TCP connections
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER:-postgres} -d ${DB_NAME:-mini_thsr}"]
       interval: 2s
       retries: 30
 
@@ -42,12 +42,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # Load settings from .env; after editing it, run `docker compose up` again
-    env_file: ./.env
-    # Override .env: inside Docker, reach db by its service name and internal port
+    # Inside Docker, use the database service name and internal port.
     environment:
       DB_HOST: db
       DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-mini_thsr}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DEBUG: "false"
     # Mount the schema and CSV data (read-only), which are outside ./backend
     volumes:
       - ./data:/app/data:ro
@@ -61,10 +64,13 @@ services:
       db-init:
         condition: service_completed_successfully
     # Same settings as db-init
-    env_file: ./.env
     environment:
       DB_HOST: db
       DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-mini_thsr}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # Never expose Flask's interactive debugger on the published port
       DEBUG: "false"
     # Expose the API on localhost:8000

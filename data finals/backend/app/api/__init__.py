@@ -1,5 +1,7 @@
 from flask import Flask
 
+from app.api.bookings import bookings_bp
+from app.api.trains import trains_bp
 from app.api.users import users_bp  # Blueprint (a group of routes) for user APIs
 
 
@@ -13,5 +15,5 @@ def register_blueprints(app: Flask) -> None:
     the code easier to find and change.
     """
     app.register_blueprint(users_bp)
-
-    # TODO: register the Blueprint of each new API module here
+    app.register_blueprint(trains_bp)
+    app.register_blueprint(bookings_bp)
